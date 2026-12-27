@@ -464,7 +464,7 @@ public final class DNSIncoming extends DNSMessage {
                                     logger.debug("Unhandled Owner OPT version: {} sequence: {} MAC address: {} {}{} {}{}",
                                             ownerVersion,
                                             ownerSequence,
-                                            this._hexString(ownerPrimaryMacAddress),
+                                            (ownerPrimaryMacAddress != null ? this._hexString(ownerPrimaryMacAddress) : ""),
                                             (ownerWakeupMacAddress != ownerPrimaryMacAddress ? " wakeup MAC address: " : ""),
                                             (ownerWakeupMacAddress != ownerPrimaryMacAddress ? this._hexString(ownerWakeupMacAddress) : ""),
                                             (ownerPassword != null ? " password: ": ""),
