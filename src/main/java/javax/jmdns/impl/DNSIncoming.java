@@ -337,8 +337,8 @@ public final class DNSIncoming extends DNSMessage {
         int len = _messageInputStream.readUnsignedShort();
         DNSRecord rec = null;
 
-        if ((recordType == DNSRecordType.TYPE_A || recordType == DNSRecordType.TYPE_AAAA) && _messageInputStream.available() < len) {
-            // readBytes() would pad the missing bytes with zeros and produce an address that nobody sent.
+        if ((recordType == DNSRecordType.TYPE_A || recordType == DNSRecordType.TYPE_AAAA || recordType == DNSRecordType.TYPE_TXT) && _messageInputStream.available() < len) {
+            // readBytes() would pad the missing bytes with zeros and produce an address or a text that nobody sent.
             logger.warn("{} record for {} declares {} bytes but only {} are left. Ignoring.", recordType, domain, len, _messageInputStream.available());
             _messageInputStream.skip(len);
             return null;

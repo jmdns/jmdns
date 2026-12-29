@@ -26,6 +26,7 @@ import java.util.Date;
 import javax.jmdns.impl.constants.DNSConstants;
 import javax.jmdns.impl.constants.DNSRecordClass;
 import javax.jmdns.impl.constants.DNSRecordType;
+import javax.jmdns.impl.util.ByteWrangler;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -133,30 +134,54 @@ class DNSMessageTest {
 
     @Test
     void testTruncatedIPv4AddressIsDropped() throws IOException {
-        assertTruncatedAddressIsDropped(new DNSRecord.IPv4Address("test.local.", DNSRecordClass.CLASS_IN, true, DNSConstants.DNS_TTL, InetAddress.getByName("192.0.2.1")), 4);
+        assertTruncatedRecordIsDropped(new DNSRecord.IPv4Address("test.local.", DNSRecordClass.CLASS_IN, true, DNSConstants.DNS_TTL, InetAddress.getByName("192.0.2.1")), 4);
     }
 
     @Test
     void testTruncatedIPv6AddressIsDropped() throws IOException {
-        assertTruncatedAddressIsDropped(new DNSRecord.IPv6Address("test.local.", DNSRecordClass.CLASS_IN, true, DNSConstants.DNS_TTL, InetAddress.getByName("2001:db8::1")), 16);
+        assertTruncatedRecordIsDropped(new DNSRecord.IPv6Address("test.local.", DNSRecordClass.CLASS_IN, true, DNSConstants.DNS_TTL, InetAddress.getByName("2001:db8::1")), 16);
+    }
+
+    @Test
+    void testTruncatedTextIsDropped() throws IOException {
+        byte[] text = new byte[] { 0x7, 'k', '=', 'v', 'a', 'l', 'u', 'e' };
+        assertTruncatedRecordIsDropped(new DNSRecord.Text("test.local.", DNSRecordClass.CLASS_IN, true, DNSConstants.DNS_TTL, text), text.length);
+    }
+
+    /** A text without content is complete, whether it is sent as a single zero byte or without any data. */
+    @Test
+    void testEmptyTextIsKept() throws IOException {
+        DNSRecord empty = new DNSRecord.Text("test.local.", DNSRecordClass.CLASS_IN, true, DNSConstants.DNS_TTL, ByteWrangler.EMPTY_TXT);
+        DNSOutgoing out = new DNSOutgoing(DNSConstants.FLAGS_QR_RESPONSE | DNSConstants.FLAGS_AA);
+        out.addAnswer(empty, 0);
+        byte[] zeroByte = out.data();
+        // DNSOutgoing always writes the zero byte, so remove it and set the data length to 0 for the other form.
+        byte[] noData = Arrays.copyOf(zeroByte, zeroByte.length - 1);
+        assertEquals(1, noData[noData.length - 1], "Expected the data length of the text at the end.");
+        noData[noData.length - 1] = 0;
+
+        for (byte[] data : new byte[][] { zeroByte, noData }) {
+            DNSIncoming in = new DNSIncoming(new DatagramPacket(data, data.length));
+            assertEquals(Collections.singletonList(empty), new ArrayList<>(in.getAnswers()), "The empty text must be kept.");
+        }
     }
 
     /**
-     * Cuts the datagram off within the address, which is the last field, while the record still declares its full length.
+     * Cuts the datagram off within the data of its last record, while that record still declares its full length.
      */
-    private static void assertTruncatedAddressIsDropped(DNSRecord address, int addressLength) throws IOException {
+    private static void assertTruncatedRecordIsDropped(DNSRecord record, int dataLength) throws IOException {
         DNSRecord other = new DNSRecord.Pointer("_test._tcp.local.", DNSRecordClass.CLASS_IN, false, DNSConstants.DNS_TTL, "service._test._tcp.local.");
         DNSOutgoing out = new DNSOutgoing(DNSConstants.FLAGS_QR_RESPONSE | DNSConstants.FLAGS_AA);
         out.addAnswer(other, 0);
-        out.addAnswer(address, 0);
+        out.addAnswer(record, 0);
         byte[] data = out.data();
 
         DNSIncoming complete = new DNSIncoming(new DatagramPacket(data, data.length));
-        assertEquals(Arrays.asList(other, address), new ArrayList<>(complete.getAnswers()), "The complete message must be read in full.");
+        assertEquals(Arrays.asList(other, record), new ArrayList<>(complete.getAnswers()), "The complete message must be read in full.");
 
-        for (int missing = 1; missing <= addressLength; missing++) {
+        for (int missing = 1; missing <= dataLength; missing++) {
             DNSIncoming truncated = new DNSIncoming(new DatagramPacket(data, data.length - missing));
-            assertEquals(Collections.singletonList(other), new ArrayList<>(truncated.getAnswers()), "Only the address with " + missing + " missing bytes must be dropped.");
+            assertEquals(Collections.singletonList(other), new ArrayList<>(truncated.getAnswers()), "Only the record with " + missing + " missing bytes must be dropped.");
         }
     }
 
