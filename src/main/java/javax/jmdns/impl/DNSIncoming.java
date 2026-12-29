@@ -403,7 +403,7 @@ public final class DNSIncoming extends DNSMessage {
                 DNSResultCode extendedResultCode = DNSResultCode.resultCodeForFlags(this.getFlags(), ttl);
                 int version = (ttl & 0x00ff0000) >> 16;
                 if (version == 0) {
-                    _senderUDPPayload = recordClassIndex;
+                    _senderUDPPayload = Math.max(recordClassIndex, DNSConstants.MIN_UDP_PAYLOAD);
                     while (_messageInputStream.available() > 0) {
                         // Read RDData
                         int optionCodeInt = 0;

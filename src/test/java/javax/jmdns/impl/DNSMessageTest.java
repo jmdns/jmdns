@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.InetAddress;
+import java.util.Arrays;
 import java.util.Date;
 
 import javax.jmdns.impl.constants.DNSConstants;
@@ -99,6 +100,33 @@ class DNSMessageTest {
         for (DNSQuestion question : in.getQuestions()) {
             assertEquals(serviceName, question.getName(), "Wrong question name.");
         }
+    }
+
+    /** RFC 6891 section 6.2.3: a requestor's UDP payload size below 512 must be treated as 512. */
+    @Test
+    void testAdvertisedPayloadSizeBelowMinimumIsRaised() throws IOException {
+        assertEquals(512, readQueryAdvertising(0).getSenderUDPPayload());
+        assertEquals(512, readQueryAdvertising(20).getSenderUDPPayload());
+        assertEquals(512, readQueryAdvertising(511).getSenderUDPPayload());
+    }
+
+    @Test
+    void testAdvertisedPayloadSizeFromMinimumIsKept() throws IOException {
+        assertEquals(512, readQueryAdvertising(512).getSenderUDPPayload());
+        assertEquals(1440, readQueryAdvertising(1440).getSenderUDPPayload());
+        assertEquals(65535, readQueryAdvertising(65535).getSenderUDPPayload());
+    }
+
+    private static DNSIncoming readQueryAdvertising(int payloadSize) throws IOException {
+        DNSOutgoing out = new DNSOutgoing(DNSConstants.FLAGS_QR_QUERY);
+        out.addQuestion(DNSQuestion.newQuestion("test.local.", DNSRecordType.TYPE_A, DNSRecordClass.CLASS_IN, false));
+        byte[] query = out.data();
+        // DNSOutgoing does not encode OPT records, so append one with an empty RDATA and count it as an additional.
+        byte[] opt = new byte[] { 0x0, 0x0, 0x29, (byte) (payloadSize >> 8), (byte) payloadSize, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0 };
+        byte[] data = Arrays.copyOf(query, query.length + opt.length);
+        System.arraycopy(opt, 0, data, query.length, opt.length);
+        data[11] = 1;
+        return new DNSIncoming(new DatagramPacket(data, data.length));
     }
 
     protected void print(byte[] data) {
