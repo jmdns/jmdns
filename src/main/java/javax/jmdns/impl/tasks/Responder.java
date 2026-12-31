@@ -142,7 +142,6 @@ public class Responder extends DNSTask {
                 }
             } catch (Throwable e) {
                 logger.warn("{}.run() exception ", this.getName(), e);
-                this.getDns().close();
             }
         }
     }
