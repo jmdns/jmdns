@@ -64,7 +64,7 @@ The workflow performs the following steps:
 1. **Set version to release**: Changes the version in `pom.xml` from SNAPSHOT to release version
 2. **Build and test**: Compiles and tests the project
 3. **Deploy to Maven Central**: Executes `mvn -DskipTests=true -DperformRelease=true clean deploy`
-4. **Trigger Central Publisher Portal**: Sends POST request to the Manual Upload API
+4. **Trigger Central Publisher Portal**: Sends POST request to the Manual Upload API with `publishing_type=automatic`, so that the release is published to Maven Central without further action once it passes validation
 5. **Create Git tag**: Creates a Git tag for the release version
 6. **Bump version to next SNAPSHOT**: Changes the version to the next SNAPSHOT version
 7. **Create GitHub Release**: Creates a GitHub release with release notes
@@ -97,6 +97,7 @@ After deployment, you can check the status in the Central Publisher Portal:
 - URL: https://central.sonatype.com/
 - Login with your OSSRH credentials
 - Check the deployment status
+- If the validation failed, the release is not published. The deployment shows the errors
 
 ## Manual Verification
 

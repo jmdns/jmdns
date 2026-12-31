@@ -84,7 +84,7 @@ jobs:
           -X POST \
           -H "Authorization: Basic $CREDENTIALS" \
           -H "Content-Type: application/json" \
-          "https://ossrh-staging-api.central.sonatype.com/manual/upload/defaultRepository/$CENTRAL_NAMESPACE")
+          "https://ossrh-staging-api.central.sonatype.com/manual/upload/defaultRepository/$CENTRAL_NAMESPACE?publishing_type=automatic")
         
         echo "HTTP Status: $HTTP_STATUS"
         echo "Response:"
