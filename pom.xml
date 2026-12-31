@@ -56,7 +56,7 @@ The project was originally started in December 2002 by Arthur van Hoff at Strang
 		<maven.build.timestamp.format>yyyy-MM-dd HH:mm</maven.build.timestamp.format>
 		<jvm.version>8</jvm.version>
 		<javase.version>1.8</javase.version>
-		<mockito.version>4.11.0</mockito.version>
+		<mockito.version>5.25.0</mockito.version>
 	</properties>
 
 	<dependencies>
@@ -85,7 +85,7 @@ The project was originally started in December 2002 by Arthur van Hoff at Strang
 		</dependency>
 		<dependency>
 			<groupId>org.mockito</groupId>
-			<artifactId>mockito-inline</artifactId>
+			<artifactId>mockito-core</artifactId>
 			<version>${mockito.version}</version>
 			<scope>test</scope>
 		</dependency>
