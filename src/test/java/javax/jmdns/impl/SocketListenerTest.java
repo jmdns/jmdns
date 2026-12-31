@@ -24,6 +24,7 @@ import javax.jmdns.impl.constants.DNSRecordType;
 import org.junit.jupiter.api.Test;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -50,6 +51,42 @@ class SocketListenerTest {
     @Test
     void mdnsQueryWithoutQuBitUsesMulticast() throws Exception {
         verifyQueryDestination(DNSConstants.MDNS_PORT, false, true);
+    }
+
+    /**
+     * A runtime exception while handling one packet must not end the listener: the instance would stay announced, but
+     * never answer again.
+     */
+    @Test
+    void runtimeExceptionWhileHandlingAPacketKeepsListening() throws Exception {
+        DNSOutgoing outgoing = new DNSOutgoing(DNSConstants.FLAGS_QR_QUERY);
+        outgoing.addQuestion(DNSQuestion.newQuestion("test.local.", DNSRecordType.TYPE_A, DNSRecordClass.CLASS_IN, false));
+        byte[] data = outgoing.data();
+
+        JmDNSImpl dns = mock(JmDNSImpl.class);
+        MulticastSocket socket = mock(MulticastSocket.class);
+        when(dns.getName()).thenReturn("test");
+        when(dns.getSocket()).thenReturn(socket);
+        when(dns.getLocalHost()).thenReturn(mock(HostInfo.class));
+        when(dns.getGroup()).thenReturn(InetAddress.getByName(DNSConstants.MDNS_GROUP));
+        // Enter the loop, process two packets, then exit without starting a thread.
+        when(dns.isCanceling()).thenReturn(false, false, false, false, true);
+        doAnswer(invocation -> {
+            DatagramPacket packet = invocation.getArgument(0);
+            System.arraycopy(data, 0, packet.getData(), 0, data.length);
+            packet.setLength(data.length);
+            packet.setAddress(InetAddress.getByName("192.0.2.1"));
+            packet.setPort(DNSConstants.MDNS_PORT);
+            return null;
+        }).when(socket).receive(any(DatagramPacket.class));
+        doThrow(new ClassCastException("first packet")).doNothing()
+                .when(dns).handleQuery(any(DNSIncoming.class), any(InetAddress.class), anyInt());
+
+        new SocketListener(dns).run();
+
+        verify(socket, times(2)).receive(any(DatagramPacket.class));
+        verify(dns, times(2)).handleQuery(any(DNSIncoming.class), any(InetAddress.class), anyInt());
+        verify(dns, never()).recover();
     }
 
     /**

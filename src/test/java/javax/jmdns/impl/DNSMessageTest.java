@@ -18,11 +18,15 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 
 import javax.jmdns.impl.constants.DNSConstants;
 import javax.jmdns.impl.constants.DNSRecordClass;
 import javax.jmdns.impl.constants.DNSRecordType;
+import javax.jmdns.impl.util.ByteWrangler;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -98,6 +102,86 @@ class DNSMessageTest {
         assertEquals(1, in.getNumberOfAuthorities(), "Wrong number of authorities.");
         for (DNSQuestion question : in.getQuestions()) {
             assertEquals(serviceName, question.getName(), "Wrong question name.");
+        }
+    }
+
+    /** RFC 6891 section 6.2.3: a requestor's UDP payload size below 512 must be treated as 512. */
+    @Test
+    void testAdvertisedPayloadSizeBelowMinimumIsRaised() throws IOException {
+        assertEquals(512, readQueryAdvertising(0).getSenderUDPPayload());
+        assertEquals(512, readQueryAdvertising(20).getSenderUDPPayload());
+        assertEquals(512, readQueryAdvertising(511).getSenderUDPPayload());
+    }
+
+    @Test
+    void testAdvertisedPayloadSizeFromMinimumIsKept() throws IOException {
+        assertEquals(512, readQueryAdvertising(512).getSenderUDPPayload());
+        assertEquals(1440, readQueryAdvertising(1440).getSenderUDPPayload());
+        assertEquals(65535, readQueryAdvertising(65535).getSenderUDPPayload());
+    }
+
+    private static DNSIncoming readQueryAdvertising(int payloadSize) throws IOException {
+        DNSOutgoing out = new DNSOutgoing(DNSConstants.FLAGS_QR_QUERY);
+        out.addQuestion(DNSQuestion.newQuestion("test.local.", DNSRecordType.TYPE_A, DNSRecordClass.CLASS_IN, false));
+        byte[] query = out.data();
+        // DNSOutgoing does not encode OPT records, so append one with an empty RDATA and count it as an additional.
+        byte[] opt = new byte[] { 0x0, 0x0, 0x29, (byte) (payloadSize >> 8), (byte) payloadSize, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0 };
+        byte[] data = Arrays.copyOf(query, query.length + opt.length);
+        System.arraycopy(opt, 0, data, query.length, opt.length);
+        data[11] = 1;
+        return new DNSIncoming(new DatagramPacket(data, data.length));
+    }
+
+    @Test
+    void testTruncatedIPv4AddressIsDropped() throws IOException {
+        assertTruncatedRecordIsDropped(new DNSRecord.IPv4Address("test.local.", DNSRecordClass.CLASS_IN, true, DNSConstants.DNS_TTL, InetAddress.getByName("192.0.2.1")), 4);
+    }
+
+    @Test
+    void testTruncatedIPv6AddressIsDropped() throws IOException {
+        assertTruncatedRecordIsDropped(new DNSRecord.IPv6Address("test.local.", DNSRecordClass.CLASS_IN, true, DNSConstants.DNS_TTL, InetAddress.getByName("2001:db8::1")), 16);
+    }
+
+    @Test
+    void testTruncatedTextIsDropped() throws IOException {
+        byte[] text = new byte[] { 0x7, 'k', '=', 'v', 'a', 'l', 'u', 'e' };
+        assertTruncatedRecordIsDropped(new DNSRecord.Text("test.local.", DNSRecordClass.CLASS_IN, true, DNSConstants.DNS_TTL, text), text.length);
+    }
+
+    /** A text without content is complete, whether it is sent as a single zero byte or without any data. */
+    @Test
+    void testEmptyTextIsKept() throws IOException {
+        DNSRecord empty = new DNSRecord.Text("test.local.", DNSRecordClass.CLASS_IN, true, DNSConstants.DNS_TTL, ByteWrangler.EMPTY_TXT);
+        DNSOutgoing out = new DNSOutgoing(DNSConstants.FLAGS_QR_RESPONSE | DNSConstants.FLAGS_AA);
+        out.addAnswer(empty, 0);
+        byte[] zeroByte = out.data();
+        // DNSOutgoing always writes the zero byte, so remove it and set the data length to 0 for the other form.
+        byte[] noData = Arrays.copyOf(zeroByte, zeroByte.length - 1);
+        assertEquals(1, noData[noData.length - 1], "Expected the data length of the text at the end.");
+        noData[noData.length - 1] = 0;
+
+        for (byte[] data : new byte[][] { zeroByte, noData }) {
+            DNSIncoming in = new DNSIncoming(new DatagramPacket(data, data.length));
+            assertEquals(Collections.singletonList(empty), new ArrayList<>(in.getAnswers()), "The empty text must be kept.");
+        }
+    }
+
+    /**
+     * Cuts the datagram off within the data of its last record, while that record still declares its full length.
+     */
+    private static void assertTruncatedRecordIsDropped(DNSRecord record, int dataLength) throws IOException {
+        DNSRecord other = new DNSRecord.Pointer("_test._tcp.local.", DNSRecordClass.CLASS_IN, false, DNSConstants.DNS_TTL, "service._test._tcp.local.");
+        DNSOutgoing out = new DNSOutgoing(DNSConstants.FLAGS_QR_RESPONSE | DNSConstants.FLAGS_AA);
+        out.addAnswer(other, 0);
+        out.addAnswer(record, 0);
+        byte[] data = out.data();
+
+        DNSIncoming complete = new DNSIncoming(new DatagramPacket(data, data.length));
+        assertEquals(Arrays.asList(other, record), new ArrayList<>(complete.getAnswers()), "The complete message must be read in full.");
+
+        for (int missing = 1; missing <= dataLength; missing++) {
+            DNSIncoming truncated = new DNSIncoming(new DatagramPacket(data, data.length - missing));
+            assertEquals(Collections.singletonList(other), new ArrayList<>(truncated.getAnswers()), "Only the record with " + missing + " missing bytes must be dropped.");
         }
     }
 

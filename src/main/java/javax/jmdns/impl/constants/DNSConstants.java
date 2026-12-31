@@ -25,6 +25,7 @@ public final class DNSConstants {
     public static final int MDNS_PORT = Integer.getInteger("net.mdns.port", 5353);
     public static final int DNS_PORT = 53;
     public static final int DNS_TTL = Integer.getInteger("net.dns.ttl", 60 * 60); // default one hour TTL
+    public static final int MIN_UDP_PAYLOAD = 512; // RFC 6891 section 6.2.3: lower advertised payload sizes must be treated as 512
     public static final int MAX_MSG_TYPICAL = 1460;
     public static final int MAX_MSG_ABSOLUTE = 8972;
     public static final int FLAGS_QR_MASK = 0x8000; // Query response mask

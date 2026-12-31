@@ -87,7 +87,8 @@ class SocketListener extends Thread {
                             logger.debug("{}.run() JmDNS in message with error code: {}", this.getName(), msg.print(true));
                         }
                     }
-                } catch (IOException e) {
+                } catch (IOException | RuntimeException e) {
+                    // One bad packet must not end this thread, or the instance would stop answering while still announced.
                     logger.warn("{}.run() exception ", this.getName(), e);
                 }
             }
