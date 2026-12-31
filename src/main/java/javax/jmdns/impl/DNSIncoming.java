@@ -356,11 +356,16 @@ public final class DNSIncoming extends DNSMessage {
                     _messageInputStream.skip(len);
                 break;
             case TYPE_AAAA: // IPv6
-                byte[] incomingBytes =  _messageInputStream.readBytes(len);
-                if (isIPv4MappedIPv6Address(incomingBytes)) {
-                    logger.warn("AAAA record with IPv4-mapped address for {}", domain);
+                if (len == 16) {
+                    byte[] incomingBytes = _messageInputStream.readBytes(len);
+                    if (isIPv4MappedIPv6Address(incomingBytes)) {
+                        logger.warn("AAAA record with IPv4-mapped address for {}", domain);
+                    } else {
+                        rec = new DNSRecord.IPv6Address(domain, recordClass, unique, ttl, incomingBytes);
+                    }
                 } else {
-                    rec = new DNSRecord.IPv6Address(domain, recordClass, unique, ttl, incomingBytes);
+                    logger.warn("AAAA record with invalid length {} for {}", len, domain);
+                    _messageInputStream.skip(len);
                 }
                 break;
             case TYPE_CNAME:
@@ -509,7 +514,8 @@ public final class DNSIncoming extends DNSMessage {
     }
 
     private boolean isIPv4MappedIPv6Address(byte[] addr) {
-        return (addr[0] == 0x00) && (addr[1] == 0x00) &&
+        return addr.length == 16 &&
+                (addr[0] == 0x00) && (addr[1] == 0x00) &&
                 (addr[2] == 0x00) && (addr[3] == 0x00) &&
                 (addr[4] == 0x00) && (addr[5] == 0x00) &&
                 (addr[6] == 0x00) && (addr[7] == 0x00) &&
